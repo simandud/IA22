@@ -1,0 +1,475 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  MODERATOR
+}
+
+enum SubscriptionTier {
+  FREE
+  BASIC
+  PRO
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  PAST_DUE
+  UNPAID
+  TRIALING
+}
+
+enum StartupStatus {
+  DRAFT
+  GENERATING
+  COMPLETED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum IndustryCategory {
+  TECHNOLOGY
+  HEALTHCARE
+  FINANCE
+  EDUCATION
+  ECOMMERCE
+  SAAS
+  MARKETPLACE
+  SOCIAL
+  GAMING
+  ENTERPRISE
+  CONSUMER
+  B2B
+  B2C
+  FINTECH
+  EDTECH
+  PROPTECH
+  FOODTECH
+  CLEANTECH
+  BIOTECH
+  AI_ML
+  BLOCKCHAIN
+  IOT
+  CYBERSECURITY
+  OTHER
+}
+
+enum DocumentType {
+  PITCH_DECK
+  BUSINESS_PLAN
+  FINANCIAL_MODEL
+  MARKETING_PLAN
+  MVP_ROADMAP
+  LANDING_PAGE
+  BRAND_GUIDE
+  EXECUTIVE_SUMMARY
+}
+
+enum TemplateCategory {
+  PITCH_DECK
+  BUSINESS_MODEL
+  MARKETING
+  FINANCIAL
+  BRANDING
+  ROADMAP
+  LANDING_PAGE
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id                String              @id @default(uuid())
+  email             String              @unique
+  username          String              @unique
+  password          String
+  firstName         String?
+  lastName          String?
+  avatar            String?
+  role              UserRole            @default(USER)
+  isEmailVerified   Boolean             @default(false)
+  emailVerifyToken  String?
+  resetPasswordToken String?
+  resetPasswordExpires DateTime?
+
+  // Subscription
+  subscriptionTier  SubscriptionTier    @default(FREE)
+  subscriptionStatus SubscriptionStatus?
+  stripeCustomerId  String?             @unique
+  subscriptionId    String?             @unique
+  subscriptionEndsAt DateTime?
+  trialEndsAt       DateTime?
+
+  // Preferences
+  preferences       Json?
+  interests         String[]
+  budget            Int?
+  goals             String[]
+
+  // Relations
+  startups          Startup[]
+  favorites         Favorite[]
+  templates         Template[]
+  purchases         Purchase[]
+  comments          Comment[]
+  teamMemberships   TeamMember[]
+  notifications     Notification[]
+  activities        ActivityLog[]
+  apiKeys           ApiKey[]
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  lastLoginAt       DateTime?
+
+  @@index([email])
+  @@index([username])
+  @@index([subscriptionTier])
+}
+
+model Startup {
+  id                String              @id @default(uuid())
+  name              String
+  tagline           String?
+  description       String?
+  status            StartupStatus       @default(DRAFT)
+
+  // User Input
+  industry          IndustryCategory
+  targetMarket      String[]
+  problemStatement  String
+  solution          String
+  userInterests     String[]
+  budget            Int?
+  goals             String[]
+
+  // AI Generated Content
+  businessModel     Json?               // Business Model Canvas
+  valueProposition  Json?
+  revenueStreams    Json?
+  costStructure     Json?
+  keyMetrics        Json?
+
+  // Branding
+  branding          Json?               // Logo concepts, color palette, typography
+  brandIdentity     Json?
+  visualAssets      String[]
+
+  // Pitch Deck
+  pitchDeck         Json?               // Slide content and structure
+  pitchDeckUrl      String?
+
+  // Financial Projections
+  financials        Json?               // Revenue, expenses, profit projections
+  fundingNeeds      Json?
+  breakEvenAnalysis Json?
+
+  // Landing Page
+  landingPage       Json?               // Structure, copy, design
+  landingPageUrl    String?
+  landingPageCode   String?
+
+  // MVP Roadmap
+  mvpRoadmap        Json?               // Features, milestones, timeline
+  technicalStack    String[]
+  developmentPhases Json?
+
+  // Marketing Plan
+  marketingPlan     Json?               // Strategies, channels, budget
+  targetAudience    Json?
+  competitorAnalysis Json?
+  goToMarketStrategy Json?
+
+  // Documents
+  documents         Document[]
+
+  // Metadata
+  views             Int                 @default(0)
+  likes             Int                 @default(0)
+  isPublic          Boolean             @default(false)
+  isFeatured        Boolean             @default(false)
+
+  // Relations
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  favorites         Favorite[]
+  comments          Comment[]
+  team              TeamMember[]
+  versions          StartupVersion[]
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  publishedAt       DateTime?
+
+  @@index([userId])
+  @@index([status])
+  @@index([industry])
+  @@index([isPublic])
+  @@index([isFeatured])
+}
+
+model StartupVersion {
+  id                String              @id @default(uuid())
+  versionNumber     Int
+  data              Json                // Complete snapshot of startup data
+  changelog         String?
+
+  startupId         String
+  startup           Startup             @relation(fields: [startupId], references: [id], onDelete: Cascade)
+
+  createdAt         DateTime            @default(now())
+
+  @@unique([startupId, versionNumber])
+  @@index([startupId])
+}
+
+model Document {
+  id                String              @id @default(uuid())
+  type              DocumentType
+  title             String
+  content           Json
+  fileUrl           String?
+  format            String              // pdf, docx, pptx, html
+  size              Int?
+
+  startupId         String
+  startup           Startup             @relation(fields: [startupId], references: [id], onDelete: Cascade)
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([startupId])
+  @@index([type])
+}
+
+model Template {
+  id                String              @id @default(uuid())
+  name              String
+  description       String
+  category          TemplateCategory
+  industry          IndustryCategory?
+  content           Json                // Template structure and content
+  preview           String?             // Preview image URL
+
+  // Pricing
+  price             Int                 @default(0) // 0 for free templates
+  currency          String              @default("USD")
+
+  // Metadata
+  downloads         Int                 @default(0)
+  rating            Float               @default(0)
+  reviewCount       Int                 @default(0)
+  isFeatured        Boolean             @default(false)
+  isApproved        Boolean             @default(false)
+
+  // Relations
+  authorId          String
+  author            User                @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  purchases         Purchase[]
+  reviews           TemplateReview[]
+  tags              String[]
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([category])
+  @@index([industry])
+  @@index([authorId])
+  @@index([isFeatured])
+}
+
+model TemplateReview {
+  id                String              @id @default(uuid())
+  rating            Int                 // 1-5
+  comment           String?
+
+  templateId        String
+  template          Template            @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  userId            String
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@unique([templateId, userId])
+  @@index([templateId])
+}
+
+model Purchase {
+  id                String              @id @default(uuid())
+  amount            Int
+  currency          String              @default("USD")
+  status            PaymentStatus       @default(PENDING)
+  stripePaymentId   String?             @unique
+
+  // Relations
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  templateId        String?
+  template          Template?           @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  metadata          Json?
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Favorite {
+  id                String              @id @default(uuid())
+
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  startupId         String
+  startup           Startup             @relation(fields: [startupId], references: [id], onDelete: Cascade)
+
+  createdAt         DateTime            @default(now())
+
+  @@unique([userId, startupId])
+  @@index([userId])
+  @@index([startupId])
+}
+
+model Comment {
+  id                String              @id @default(uuid())
+  content           String
+
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  startupId         String
+  startup           Startup             @relation(fields: [startupId], references: [id], onDelete: Cascade)
+
+  parentId          String?
+  parent            Comment?            @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies           Comment[]           @relation("CommentReplies")
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([userId])
+  @@index([startupId])
+  @@index([parentId])
+}
+
+model TeamMember {
+  id                String              @id @default(uuid())
+  role              String              // Owner, Editor, Viewer
+  permissions       Json?
+
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  startupId         String
+  startup           Startup             @relation(fields: [startupId], references: [id], onDelete: Cascade)
+
+  invitedBy         String?
+  acceptedAt        DateTime?
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@unique([userId, startupId])
+  @@index([userId])
+  @@index([startupId])
+}
+
+model Notification {
+  id                String              @id @default(uuid())
+  type              String              // startup_completed, payment_success, new_comment, etc.
+  title             String
+  message           String
+  data              Json?
+  isRead            Boolean             @default(false)
+
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt         DateTime            @default(now())
+
+  @@index([userId])
+  @@index([isRead])
+}
+
+model ActivityLog {
+  id                String              @id @default(uuid())
+  action            String              // created_startup, updated_profile, purchased_template, etc.
+  entity            String              // startup, user, template, etc.
+  entityId          String?
+  metadata          Json?
+  ipAddress         String?
+  userAgent         String?
+
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt         DateTime            @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model ApiKey {
+  id                String              @id @default(uuid())
+  name              String
+  key               String              @unique
+  permissions       Json?
+  lastUsedAt        DateTime?
+  expiresAt         DateTime?
+  isActive          Boolean             @default(true)
+
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([userId])
+  @@index([key])
+}
+
+model SystemSettings {
+  id                String              @id @default(uuid())
+  key               String              @unique
+  value             Json
+  description       String?
+
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([key])
+}
+
+model Analytics {
+  id                String              @id @default(uuid())
+  event             String
+  properties        Json?
+  userId            String?
+  sessionId         String?
+
+  createdAt         DateTime            @default(now())
+
+  @@index([event])
+  @@index([userId])
+  @@index([createdAt])
+}
